@@ -1,3 +1,5 @@
+# NIDHI-AI
+AI-powered business intelligence platform using Hindsight persistent memory.
 # NIDHI AI
 
 **Discover Hidden Value. Unlock Business Growth.**
