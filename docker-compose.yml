@@ -1,0 +1,76 @@
+# ==============================================================================
+# NIDHI AI — Future Production / Containerized Stack (Docker Compose)
+# Note: Not required for Phase 2 local SQLite development.
+# Requires Docker Desktop when ready to run PostgreSQL + Hindsight + App together.
+# ==============================================================================
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: nidhi-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nidhi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nidhi_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-nidhi_ai}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nidhi} -d ${POSTGRES_DB:-nidhi_ai}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  hindsight:
+    image: ghcr.io/vectorize-io/hindsight:latest
+    container_name: nidhi-hindsight
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HINDSIGHT_API_LLM_PROVIDER: ${HINDSIGHT_API_LLM_PROVIDER:-groq}
+      HINDSIGHT_API_LLM_API_KEY: ${HINDSIGHT_API_LLM_API_KEY:-}
+      HINDSIGHT_API_LLM_MODEL: ${HINDSIGHT_API_LLM_MODEL:-llama-3.3-70b-versatile}
+      HINDSIGHT_API_DATABASE_URL: postgresql://${POSTGRES_USER:-nidhi}:${POSTGRES_PASSWORD:-nidhi_dev_password}@postgres:5432/hindsight
+    ports:
+      - "8888:8888"
+      - "9999:9999"
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: nidhi-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      DEBUG: "false"
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nidhi}:${POSTGRES_PASSWORD:-nidhi_dev_password}@postgres:5432/${POSTGRES_DB:-nidhi_ai}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      HINDSIGHT_API_URL: http://hindsight:8888
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: nidhi-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+
+volumes:
+  postgres_data:
